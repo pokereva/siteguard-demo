@@ -80,6 +80,7 @@ URL 归一化与同域判断、词库增删与匹配器组装。
 - 平台只注入 `PORT`，应用会自动监听 `0.0.0.0:$PORT`；本地仍默认 `127.0.0.1:8080`，不受影响。
 - 密钥只通过平台环境变量传入，仓库里没有任何密钥（`config/local.properties` 已被忽略）。
 - 想用 Fly.io 等其他平台也可以直接用仓库根目录的 `Dockerfile`，同样只需注入 `PORT` 和 `DEEPSEEK_API_KEY`。
+- 也可以在 GitHub 仓库页 **Code → Codespaces → Create codespace** 直接运行：devcontainer 会自动编译并在 8080 端口启动，示例站点用 `node testsite/serve.mjs 8099` 起。
 
 ## 3. 检测能力
 
