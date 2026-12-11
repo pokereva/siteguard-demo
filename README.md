@@ -6,7 +6,7 @@
 
 给定一个域名和一份违禁词表，在短时间内抓取站点、识别页面里的违禁内容，输出可复核的风险报告。
 
-- 前端：原生 HTML + CSS + JavaScript（零构建、无外部依赖），深色单页
+- 前端：原生 HTML + CSS + JavaScript（零构建、无外部依赖），浅色单页
 - 后端：Java 21，仅用 JDK 自带 `HttpServer` + 两个随仓库携带的 jar（Gson、jsoup），无 Maven/Gradle
 - 外部能力：DeepSeek 兼容接口，同时承担「图片识别」与「语境复核」两个角色，未配置密钥时自动降级
 
