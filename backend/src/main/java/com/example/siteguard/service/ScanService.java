@@ -309,6 +309,15 @@ public final class ScanService implements AutoCloseable {
     private Api.ImageResultVo checkImage(ScanTask task, HtmlExtractor.ImageRef image) {
         try {
             PageFetcher.FetchedPage fetched = imageFetcher.fetchImage(URI.create(image.url()));
+            if (fetched.status() != 200) {
+                task.addImageChecked(false);
+                return imageResult(image, Api.ImageVerdict.ERROR, "图片抓取失败：HTTP " + fetched.status(), 0, 0);
+            }
+            if (fetched.contentType() != null && !fetched.contentType().toLowerCase().startsWith("image/")) {
+                task.addImageChecked(false);
+                return imageResult(image, Api.ImageVerdict.ERROR,
+                        "图片抓取失败：Content-Type 为 " + fetched.contentType(), 0, 0);
+            }
             if (fetched.body() == null || fetched.body().length == 0) {
                 task.addImageChecked(false);
                 return imageResult(image, Api.ImageVerdict.ERROR, "图片内容为空", 0, 0);
