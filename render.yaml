@@ -7,6 +7,7 @@ services:
     dockerfilePath: ./Dockerfile
     plan: free
     region: singapore
+    autoDeploy: true
     healthCheckPath: /api/system_status
     envVars:
       - key: SERVER_HOST

@@ -78,6 +78,7 @@ URL 归一化与同域判断、词库增删与匹配器组装。
 说明：
 
 - 免费实例空闲一段时间会休眠，首次访问需冷启动 30 秒左右；抓取与模型调用配额已在 `render.yaml` 里调小。
+- `render.yaml` 已开启 `autoDeploy: true`，之后每次推送 `main` 会自动重新部署；如果你先用 Blueprint 建过服务，需在服务的 **Settings → Build & Deploy** 里再确认一次 **Auto-Deploy** 为开启状态，或手动点 **Manual Deploy → Deploy latest commit**。
 - 平台只注入 `PORT`，应用会自动监听 `0.0.0.0:$PORT`；本地仍默认 `127.0.0.1:8080`，不受影响。
 - 密钥只通过平台环境变量传入，仓库里没有任何密钥（`config/local.properties` 已被忽略）。
 - 想用 Fly.io 等其他平台也可以直接用仓库根目录的 `Dockerfile`，同样只需注入 `PORT` 和 `DEEPSEEK_API_KEY`。
