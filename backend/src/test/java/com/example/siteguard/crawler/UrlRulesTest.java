@@ -24,6 +24,13 @@ class UrlRulesTest {
     }
 
     @Test
+    @DisplayName("本机地址缺省协议补 http")
+    void defaultsToHttpForLocalHosts() {
+        assertEquals("http://127.0.0.1:8099/", UrlRules.toStartUri("127.0.0.1:8099").toString());
+        assertEquals("http://localhost:8080/", UrlRules.toStartUri("localhost:8080").toString());
+    }
+
+    @Test
     @DisplayName("非法域名按要求抛业务异常")
     void rejectsInvalidDomain() {
         assertThrows(BizException.class, () -> UrlRules.toStartUri(""));

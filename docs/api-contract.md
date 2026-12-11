@@ -186,14 +186,18 @@
 - 任务未结束时 `summary` 为当前累计值，`status=SUCCESS` 后是最终值。
 - `percent` 由后端计算，0-100 整数，终态恒为 100。
 
-## 6. GET /api/scan_tasks（最近任务，最多 20 条）
+## 6. GET /api/scan_tasks（任务列表，最多 20 条，按创建时间倒序）
 
 ```json
 { "code": "00000", "message": "success", "requestId": "req_6", "data": { "tasks": [
-  { "taskId": "st_20261211_1a2b3c", "domain": "https://example.com", "status": "SUCCESS",
-    "riskLevel": "HIGH", "hitPages": 3, "crawledPages": 12, "startedAt": "2026-12-11 10:55:01" }
+  { "taskId": "st_20261211_1a2b3c", "domain": "https://example.com", "status": "RUNNING",
+    "riskLevel": "NONE", "phase": "CRAWLING", "percent": 42, "hitPages": 1, "hitCount": 7,
+    "crawledPages": 5, "startedAt": "2026-12-11 10:55:01" }
 ] } }
 ```
+
+- `status=RUNNING` 的条目其 `phase/percent/hitPages/hitCount/crawledPages` 是实时累计值，前端在存在运行中任务时每秒刷新列表。
+- 列表同时用于「任务中心」渲染；任务结束后字段为最终值。
 
 ## 7. DELETE /api/scan_tasks/{taskId}（取消任务）
 
@@ -217,9 +221,14 @@
 ## 10. 前端行为要求
 
 1. 打开页面先并行拉 `system_status`、`word_categories`、`custom_words`、`scan_tasks`；任一失败只在顶部状态区提示，不阻塞表单。
+   若有历史任务，默认进入「任务列表」视图；没有任务时停留在空状态引导页。
 2. 表单：域名输入框（自动去掉首尾空白）、深度/页数/并发（数字输入，带范围约束）、两个开关（LLM 语义复核 / 图片识别）、内置分类多选 + 单页词库预览、自定义词输入（Enter 或按钮添加，可单个删除）。
-3. 提交后进入 RUNNING 视图：进度条（percent）、四个计数（已抓取/命中页面/已查图片/LLM 调用）、当前 URL、日志尾 6 行；每 700ms 轮询一次，进入终态停止。
-4. 结果视图：风险横幅（HIGH 红 / MEDIUM 橙 / LOW 绿 / NONE 灰）+ 统计卡 + 分类命中条形图（按 hitCount 排序）+ 页面卡片列表（可展开：命中词 chip、带 `<mark>` 高亮的片段、图片证据缩略图与判定）。
-5. 支持“导出 JSON”（下载第 8 节接口）、“取消任务”（DELETE）、“清空结果”。
-6. 后端不可达时显示离线态与重试按钮；所有请求 8s 超时。
-7. 中文界面，深浅色仅做深色一套；1280px 双栏（左表单 340px / 右结果自适应），≤980px 单栏。
+3. 任务列表（主界面）：展示最近 20 条，按创建时间倒序；每条包含状态徽标、域名、短 ID、创建时间、
+   阶段、抓取页数、命中页数/处数，运行中额外显示进度条，并每 1 秒自动刷新（页面隐藏时暂停）；
+   运行中可「取消」、成功可「报告」、任意状态可「查看」进入详情。
+4. 提交成功后立即切换到任务列表并预置一行 RUNNING，让用户马上看到任务在运行。
+5. 详情视图：返回按钮回到任务列表；RUNNING 时每 700ms 轮询 `GET /api/scan_tasks/{id}`，进入终态停止。
+6. 结果视图：风险横幅（HIGH 红 / MEDIUM 橙 / LOW 绿 / NONE 灰）+ 统计卡 + 分类命中条形图（按 hitCount 排序）+ 页面卡片列表（可展开：命中词 chip、带 `<mark>` 高亮的片段、图片证据缩略图与判定）。
+7. 支持“导出 JSON”（下载第 8 节接口，下载文件名由响应头给出）、“取消任务”（DELETE）、“清空结果”。
+8. 后端不可达时显示离线态与重试按钮；所有请求 8s 超时。
+9. 中文界面，浅色单套主题；表单与主舞台两栏（左表单固定宽 / 右主舞台自适应），窄屏自动折为单栏。

@@ -13,6 +13,7 @@
 
   var TIMEOUT_MS = 8000;
   var POLL_MS = 700;
+  var QUEUE_POLL_MS = 1000;
   var TOAST_MS = 3000;
   var MAX_LOG_LINES = 6;
   var MAX_SNIPPET_CHARS = 1500;
@@ -73,11 +74,17 @@
     SKIPPED: 'skipped'
   };
 
-  var RECENT_STATUS_CLASS = {
+  var TASK_STATUS_CLASS = {
     RUNNING: 'running',
     SUCCESS: 'success',
     FAILED: 'failed',
     CANCELLED: 'cancelled'
+  };
+  var TASK_STATUS_LABEL = {
+    RUNNING: '运行中',
+    SUCCESS: '已完成',
+    FAILED: '失败',
+    CANCELLED: '已取消'
   };
 
   var SVG_NS = 'http://www.w3.org/2000/svg';
@@ -115,8 +122,14 @@
     customWordInput: byId('customWordInput'),
     customWordAdd: byId('customWordAdd'),
     customChips: byId('customChips'),
-    recentList: byId('recentList'),
-    recentRefresh: byId('recentRefresh'),
+    tasksView: byId('tasksView'),
+    taskList: byId('taskList'),
+    queueCounts: byId('queueCounts'),
+    queueStateTag: byId('queueStateTag'),
+    queueRefresh: byId('queueRefresh'),
+    queueNote: byId('queueNote'),
+    runBack: byId('runBack'),
+    resultBack: byId('resultBack'),
     submitBtn: byId('submitBtn'),
     submitLabel: byId('submitLabel'),
     dockHint: byId('dockHint'),
@@ -175,9 +188,10 @@
     selectedCats: new Set(),
     customWords: [],
     customLoaded: false,
-    recent: [],
-    recentLoaded: false,
-    recentBusy: false,
+    tasks: [],
+    tasksLoaded: false,
+    tasksBusy: false,
+    tasksTimer: null,
     taskId: null,
     task: null,
     openPages: new Set(),
@@ -685,47 +699,112 @@
     });
   }
 
-  /* ------------------------------------------------------------- render: recent */
+/* -------------------------------------------------------------- render: tasks */
 
-  function renderRecent() {
-    clearNode(els.recentList);
-    if (!state.recent.length) {
-      els.recentList.appendChild(el('div', 'skeleton', state.recentLoaded ? '暂无任务记录' : '最近任务加载失败，点击刷新重试'));
-      els.recentList.setAttribute('aria-busy', 'false');
-      return;
-    }
-    state.recent.forEach(function (task) {
-      if (!task || typeof task !== 'object' || !task.taskId) return;
-      var status = normalizeStatus(task.status);
-      var item = el('button', 'recent-item' + (task.taskId === state.taskId ? ' is-active' : ''));
-      item.type = 'button';
-      item.setAttribute('data-task-id', String(task.taskId));
-      item.title = '读取任务 ' + String(task.taskId);
-      item.appendChild(el('span', 'dot ' + (status === 'RUNNING' ? 'accent' : riskDot(task.riskLevel))));
-
-      var main = el('div', 'recent-main');
-      main.appendChild(el('span', 'recent-domain', typeof task.domain === 'string' && task.domain ? task.domain : '—'));
-      var meta = [shortId(task.taskId)];
-      if (task.hitPages !== undefined || task.crawledPages !== undefined) {
-        meta.push(fmtInt(task.hitPages) + '/' + fmtInt(task.crawledPages) + ' 页');
-      }
-      var when = dateClock(task.startedAt);
-      if (when !== '—') meta.push(when);
-      main.appendChild(el('span', 'recent-meta', meta.join(' · ')));
-      item.appendChild(main);
-
-      var badgeClass = RECENT_STATUS_CLASS[status] || '';
-      item.appendChild(el('span', 'recent-status' + (badgeClass ? ' ' + badgeClass : ''), status));
-      els.recentList.appendChild(item);
-    });
-    els.recentList.setAttribute('aria-busy', 'false');
+  function taskPercent(task) {
+    return clamp(intOr(task && task.percent, 0), 0, 100);
   }
 
-  /* ------------------------------------------------------------- render: helpers */
+  function queueHasRunning() {
+    return state.tasks.some(function (task) {
+      return task && normalizeStatus(task.status) === 'RUNNING';
+    });
+  }
+
+  function renderQueueMeta() {
+    var running = state.tasks.filter(function (task) {
+      return task && normalizeStatus(task.status) === 'RUNNING';
+    }).length;
+    if (els.queueCounts) {
+      setText(els.queueCounts, state.tasksLoaded
+        ? '共 ' + state.tasks.length + ' 个 · 运行中 ' + running
+        : '加载中…');
+    }
+    setStageState(els.queueStateTag, running ? 'live' : 'idle',
+      running ? 'RUNNING' : (state.tasks.length ? 'IDLE' : 'EMPTY'));
+    if (els.queueNote) {
+      els.queueNote.textContent = running
+        ? '有任务正在后台运行，进度每秒自动刷新；点击任务查看日志与命中证据'
+        : '任务在后台持续运行 · 点击任务查看详情与命中证据';
+    }
+  }
+
+  function renderTasks() {
+    if (!els.taskList) return;
+    clearNode(els.taskList);
+    if (!state.tasks.length) {
+      els.taskList.appendChild(el('div', 'skeleton', state.tasksLoaded ? '暂无任务，点击左侧「开始巡检」创建' : '任务列表加载失败，点击刷新重试'));
+      els.taskList.setAttribute('aria-busy', 'false');
+      return;
+    }
+    state.tasks.forEach(function (task) {
+      if (!task || typeof task !== 'object' || !task.taskId) return;
+      var id = String(task.taskId);
+      var status = normalizeStatus(task.status);
+      var item = el('div', 'task-item' + (id === state.taskId ? ' is-active' : '') + (status === 'RUNNING' ? ' is-running' : ''));
+      item.setAttribute('data-task-id', id);
+
+      var main = el('div', 'task-item-main');
+      var chip = el('span', 'task-status-pill ' + (TASK_STATUS_CLASS[status] || 'running'));
+      if (status === 'RUNNING') chip.appendChild(el('span', 'task-status-dot'));
+      chip.appendChild(document.createTextNode(TASK_STATUS_LABEL[status] || status));
+      main.appendChild(chip);
+      main.appendChild(el('span', 'task-item-domain', typeof task.domain === 'string' && task.domain ? task.domain : '—'));
+      main.appendChild(el('span', 'task-item-id mono', shortId(id)));
+      item.appendChild(main);
+
+      var meta = [];
+      var when = dateClock(task.startedAt);
+      if (when !== '—') meta.push(when);
+      if (status === 'RUNNING' && typeof task.phase === 'string' && task.phase) {
+        meta.push('阶段 ' + (PHASE_LABELS[task.phase.toUpperCase()] || task.phase));
+      }
+      meta.push('抓取 ' + fmtInt(task.crawledPages) + ' 页');
+      meta.push('命中 ' + fmtInt(task.hitPages) + ' 页 / ' + fmtInt(task.hitCount) + ' 处');
+      item.appendChild(el('div', 'task-item-meta mono', meta.join(' · ')));
+
+      if (status === 'RUNNING') {
+        var progress = el('div', 'task-item-progress');
+        var bar = el('div', 'task-item-bar');
+        var fill = el('div', 'task-item-bar-fill');
+        fill.style.width = taskPercent(task) + '%';
+        bar.appendChild(fill);
+        progress.appendChild(bar);
+        progress.appendChild(el('span', 'task-item-pct mono', taskPercent(task) + '%'));
+        item.appendChild(progress);
+      }
+
+      var actions = el('div', 'task-item-actions');
+      var view = el('button', 'btn btn-sm', '查看');
+      view.type = 'button';
+      view.setAttribute('data-task-action', 'view');
+      view.setAttribute('data-task-id', id);
+      actions.appendChild(view);
+      if (status === 'RUNNING') {
+        var stop = el('button', 'btn btn-sm btn-danger', '取消');
+        stop.type = 'button';
+        stop.setAttribute('data-task-action', 'cancel');
+        stop.setAttribute('data-task-id', id);
+        actions.appendChild(stop);
+      } else if (status === 'SUCCESS') {
+        var report = el('button', 'btn btn-sm btn-ghost', '报告');
+        report.type = 'button';
+        report.setAttribute('data-task-action', 'report');
+        report.setAttribute('data-task-id', id);
+        actions.appendChild(report);
+      }
+      item.appendChild(actions);
+      els.taskList.appendChild(item);
+    });
+    els.taskList.setAttribute('aria-busy', 'false');
+  }
+
+    /* ------------------------------------------------------------- render: helpers */
 
   function showView(name) {
     state.view = name;
     if (els.emptyView) els.emptyView.hidden = name !== 'empty';
+    if (els.tasksView) els.tasksView.hidden = name !== 'tasks';
     if (els.runView) els.runView.hidden = name !== 'run';
     if (els.resultView) els.resultView.hidden = name !== 'result';
   }
@@ -1373,7 +1452,7 @@
         var status = normalizeStatus(data.status);
         toast(status === 'SUCCESS' ? 'ok' : 'info',
           status === 'SUCCESS' ? '巡检完成，已生成报告' : status === 'CANCELLED' ? '任务已取消' : '巡检结束（失败）');
-        void loadRecent(true).catch(function () { /* silent */ });
+        void loadTasks(true).catch(function () { /* silent */ });
       }
     }).catch(function (err) {
       if (state.taskId !== requestId) return;
@@ -1418,7 +1497,7 @@
     showView('run');
     if (els.runView) els.runView.classList.remove('is-running');
     updateSubmitState();
-    renderRecent();
+    renderTasks();
 
     return api(API.tasks + '/' + encodeURIComponent(taskId)).then(function (data) {
       if (state.taskId !== taskId) return;
@@ -1429,7 +1508,7 @@
       if (!isTerminal(normalizeStatus(data.status))) {
         startPolling();
       } else {
-        void loadRecent(true).catch(function () { /* silent */ });
+        void loadTasks(true).catch(function () { /* silent */ });
       }
     }).catch(function (err) {
       if (state.taskId !== taskId) return;
@@ -1461,12 +1540,13 @@
     });
   }
 
-  function openReport() {
-    if (!state.taskId) {
+  function openReport(taskId) {
+    var id = taskId || state.taskId;
+    if (!id) {
       toast('info', '暂无可导出的任务');
       return;
     }
-    var popup = window.open(API.tasks + '/' + encodeURIComponent(state.taskId) + '/report', '_blank');
+    var popup = window.open(API.tasks + '/' + encodeURIComponent(id) + '/report', '_blank');
     if (!popup) toast('info', '浏览器拦截了新标签页，请允许弹窗后重试');
   }
 
@@ -1481,11 +1561,30 @@
     state.cancelPending = false;
     lastLogSignature = '';
     lastCurrentUrl = null;
-    showView('empty');
+    showView(state.tasks.length ? 'tasks' : 'empty');
     setStageState(els.emptyStateTag, 'idle', 'IDLE');
     updateSubmitState();
-    renderRecent();
+    void loadTasks(true).catch(function () { /* silent */ });
     if (els.domain) els.domain.focus();
+  }
+
+  function leaveDetail() {
+    stopPolling();
+    showView('tasks');
+    void loadTasks(true).catch(function () { /* silent */ });
+  }
+
+  function cancelTaskById(id, button) {
+    if (!id) return;
+    if (button) button.disabled = true;
+    api(API.tasks + '/' + encodeURIComponent(id), { method: 'DELETE' }).then(function () {
+      toast('ok', '已发送取消指令，等待任务终止');
+      if (state.taskId === id) pollTick();
+      return loadTasks(true).catch(function () { /* silent */ });
+    }).catch(function (err) {
+      if (button) button.disabled = false;
+      handleError(err, '取消任务失败');
+    });
   }
 
   /* ------------------------------------------------------------------- add word */
@@ -1553,17 +1652,19 @@
     if (!value) return { error: '请输入目标域名，例如 example.com' };
     if (/\s/.test(value)) return { error: '目标域名不能包含空格' };
     if (value.length > 500) return { error: '目标域名过长' };
+    var schemeMatch = /^(https?):\/\//i.exec(value);
+    var scheme = schemeMatch ? schemeMatch[1].toLowerCase() : '';
     value = value.replace(/^[a-z][a-z0-9+.-]*:\/\//i, '');
     value = value.replace(/^\/+/, '');
     value = value.replace(/\/+$/, '');
     if (!value) return { error: '目标域名格式不正确，例如 example.com' };
     var hostPart = value.split(/[/?#]/)[0];
     var host = hostPart.replace(/:\d{1,5}$/, '');
-    var hostPattern = /^(?:localhost|(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63})$/i;
+    var hostPattern = /^(?:localhost|(?:\d{1,3}\.){3}\d{1,3}|(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63})$/i;
     if (!host || !hostPattern.test(host)) {
       return { error: '目标域名格式不正确，例如 example.com' };
     }
-    return { value: value };
+    return { value: (scheme ? scheme + '://' : '') + value };
   }
 
   function readIntField(input, label, min, max, fallback) {
@@ -1637,9 +1738,26 @@
     return api(API.tasks, { method: 'POST', body: built.payload }).then(function (data) {
       var taskId = data && typeof data.taskId === 'string' ? data.taskId : '';
       if (!taskId) throw makeApiError('后端未返回 taskId', 'missing taskId', 200, false);
-      toast('ok', '巡检任务已创建 · ' + shortId(taskId));
-      void loadRecent(true).catch(function () { /* silent */ });
-      return openTask(taskId, built.payload.domain);
+      state.taskId = taskId;
+      state.task = null;
+      state.openPages = new Set();
+      state.tasks = [{
+        taskId: taskId,
+        domain: built.payload.domain,
+        status: 'RUNNING',
+        riskLevel: 'NONE',
+        phase: 'RESOLVING',
+        percent: 8,
+        hitPages: 0,
+        hitCount: 0,
+        crawledPages: 0,
+        startedAt: new Date().toISOString()
+      }].concat(state.tasks);
+      showView('tasks');
+      renderTasks();
+      renderQueueMeta();
+      toast('ok', '任务已创建，正在任务列表中运行 · ' + shortId(taskId));
+      return loadTasks(true).catch(function () { /* silent */ });
     }).catch(function (err) {
       handleError(err, '创建巡检任务失败');
     }).then(function () {
@@ -1686,33 +1804,52 @@
     });
   }
 
-  function loadRecent(silent) {
-    if (state.recentBusy) return Promise.resolve();
-    state.recentBusy = true;
-    if (els.recentRefresh) {
-      els.recentRefresh.disabled = true;
-      els.recentRefresh.classList.add('is-spinning');
+  function stopQueuePolling() {
+    if (state.tasksTimer !== null) {
+      window.clearTimeout(state.tasksTimer);
+      state.tasksTimer = null;
+    }
+  }
+
+  function scheduleQueuePolling() {
+    stopQueuePolling();
+    if (!queueHasRunning() || document.hidden) return;
+    state.tasksTimer = window.setTimeout(function () {
+      if (state.tasksBusy) { scheduleQueuePolling(); return; }
+      loadTasks(true).catch(function () { /* silent */ });
+    }, QUEUE_POLL_MS);
+  }
+
+  function loadTasks(silent) {
+    if (state.tasksBusy) return Promise.resolve();
+    state.tasksBusy = true;
+    if (els.queueRefresh) {
+      els.queueRefresh.disabled = true;
+      els.queueRefresh.classList.add('is-spinning');
     }
     return api(API.tasks).then(function (data) {
       var list = data && Array.isArray(data.tasks) ? data.tasks : [];
-      state.recent = list.filter(function (task) {
+      state.tasks = list.filter(function (task) {
         return task && typeof task === 'object' && task.taskId;
       }).slice(0, 20);
-      state.recentLoaded = true;
-      renderRecent();
+      state.tasksLoaded = true;
+      renderTasks();
+      renderQueueMeta();
+      scheduleQueuePolling();
     }).catch(function (err) {
+      scheduleQueuePolling();
       if (silent) throw err;
-      handleError(err, '读取最近任务失败');
+      handleError(err, '读取任务列表失败');
     }).finally(function () {
-      state.recentBusy = false;
-      if (els.recentRefresh) {
-        els.recentRefresh.disabled = false;
-        els.recentRefresh.classList.remove('is-spinning');
+      state.tasksBusy = false;
+      if (els.queueRefresh) {
+        els.queueRefresh.disabled = false;
+        els.queueRefresh.classList.remove('is-spinning');
       }
     });
   }
 
-  function renderBootFallbacks() {
+    function renderBootFallbacks() {
     if (els.statusStrip) els.statusStrip.classList.remove('is-loading');
     if (!state.systemLoaded) setText(els.libMeta, '后端未连接 · 系统状态未知');
     if (!state.catsLoaded) {
@@ -1726,10 +1863,10 @@
       clearNode(els.customChips);
       els.customChips.appendChild(el('span', 'chips-empty', '额外词库加载失败'));
     }
-    if (!state.recentLoaded) {
-      clearNode(els.recentList);
-      els.recentList.appendChild(el('div', 'skeleton', '最近任务加载失败，点击刷新重试'));
-      els.recentList.setAttribute('aria-busy', 'false');
+    if (!state.tasksLoaded) {
+      clearNode(els.taskList);
+      els.taskList.appendChild(el('div', 'skeleton', '任务列表加载失败，点击刷新重试'));
+      els.taskList.setAttribute('aria-busy', 'false');
     }
   }
 
@@ -1742,7 +1879,7 @@
       loadSystem(),
       loadCategories(),
       loadCustomWords(),
-      loadRecent(true)
+      loadTasks(true)
     ]).then(function (results) {
       var errors = results.filter(function (r) { return r.status === 'rejected'; }).map(function (r) { return r.reason; });
       var offlineCount = errors.filter(function (err) { return err && err.offline; }).length;
@@ -1758,6 +1895,7 @@
       renderBootFallbacks();
     }).then(function () {
       state.booting = false;
+      if (state.tasks.length && state.view === 'empty') showView('tasks');
     });
   }
 
@@ -1846,22 +1984,35 @@
       });
     }
 
-    if (els.recentRefresh) {
-      els.recentRefresh.addEventListener('click', function () {
-        loadRecent(false).catch(function (err) { handleError(err, '读取最近任务失败'); });
+    if (els.queueRefresh) {
+      els.queueRefresh.addEventListener('click', function () {
+        loadTasks(false).catch(function (err) { handleError(err, '读取任务列表失败'); });
       });
     }
-    if (els.recentList) {
-      els.recentList.addEventListener('click', function (event) {
-        var item = event.target && event.target.closest ? event.target.closest('.recent-item') : null;
+    if (els.taskList) {
+      els.taskList.addEventListener('click', function (event) {
+        var button = event.target && event.target.closest ? event.target.closest('[data-task-action]') : null;
+        if (button) {
+          var action = button.getAttribute('data-task-action');
+          var actionId = button.getAttribute('data-task-id');
+          if (!actionId) return;
+          event.preventDefault();
+          if (action === 'view') void openTask(actionId, '');
+          else if (action === 'cancel') cancelTaskById(actionId, button);
+          else if (action === 'report') openReport(actionId);
+          return;
+        }
+        var item = event.target && event.target.closest ? event.target.closest('.task-item') : null;
         if (!item) return;
-        var id = item.getAttribute('data-task-id');
-        if (!id) return;
-        void openTask(id, '');
+        var taskId = item.getAttribute('data-task-id');
+        if (!taskId) return;
+        void openTask(taskId, '');
       });
     }
+    if (els.runBack) els.runBack.addEventListener('click', function () { leaveDetail(); });
+    if (els.resultBack) els.resultBack.addEventListener('click', function () { leaveDetail(); });
 
-    if (els.cancelBtn) els.cancelBtn.addEventListener('click', function () { cancelTask(); });
+        if (els.cancelBtn) els.cancelBtn.addEventListener('click', function () { cancelTask(); });
     if (els.runExportBtn) els.runExportBtn.addEventListener('click', function () { openReport(); });
     if (els.exportBtn) els.exportBtn.addEventListener('click', function () { openReport(); });
     if (els.clearBtn) els.clearBtn.addEventListener('click', function () { clearResult(); });
@@ -1884,7 +2035,11 @@
     }
 
     document.addEventListener('visibilitychange', function () {
-      if (document.hidden) return;
+      if (document.hidden) {
+        stopQueuePolling();
+        return;
+      }
+      if (queueHasRunning()) void loadTasks(true).catch(function () { /* silent */ });
       if (!state.taskId) return;
       if (!state.task || !isTerminal(normalizeStatus(state.task.status))) pollTick();
     });
@@ -1895,7 +2050,7 @@
       els.runExportBtn.disabled = true;
       els.runExportBtn.title = '巡检结束后可导出 JSON';
     }
-    showView('empty');
+    showView(state.tasks.length ? 'tasks' : 'empty');
     updateSubmitState();
     renderCustomChips();
     bindEvents();

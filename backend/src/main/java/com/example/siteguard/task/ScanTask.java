@@ -256,7 +256,8 @@ public final class ScanTask {
 
     public Api.TaskBriefVo brief() {
         return new Api.TaskBriefVo(taskId, domain, status.get(), summary().riskLevel(),
-                hitPages.get(), crawledPages.get(), TimeUtil.format(startedAt));
+                phase.get().name(), percent(), hitPages.get(), hitCount.get(), crawledPages.get(),
+                TimeUtil.format(startedAt));
     }
 
     private long durationMs() {

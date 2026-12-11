@@ -187,18 +187,6 @@
 
       </form>
 
-      <div class="sec recent-sec">
-        <div class="sec-head">
-          <span class="sec-idx mono">06</span><span>最近任务</span>
-          <button type="button" class="icon-btn tiny" id="recentRefresh" aria-label="刷新最近任务">
-            <svg class="i" aria-hidden="true"><use href="#i-refresh"></use></svg>
-          </button>
-        </div>
-        <div id="recentList" class="recent-list" aria-busy="true">
-          <div class="skeleton">加载最近任务…</div>
-        </div>
-      </div>
-
     </div>
 
     <div class="dock">
@@ -212,6 +200,26 @@
   </aside>
 
   <main class="stage">
+
+    <section id="tasksView" class="view" aria-label="任务列表" hidden>
+      <div class="stage-bar">
+        <span class="stage-kicker mono">TASK QUEUE</span>
+        <span class="stage-state is-idle mono" id="queueStateTag">IDLE</span>
+      </div>
+      <div class="card queue-card">
+        <div class="card-head queue-head">
+          <span class="card-title">巡检任务</span>
+          <span class="card-note mono" id="queueCounts">—</span>
+          <button type="button" class="icon-btn tiny" id="queueRefresh" aria-label="刷新任务列表">
+            <svg class="i" aria-hidden="true"><use href="#i-refresh"></use></svg>
+          </button>
+        </div>
+        <div id="taskList" class="task-list" aria-busy="true">
+          <div class="skeleton">加载任务列表…</div>
+        </div>
+      </div>
+      <p class="idle-note mono" id="queueNote">任务在后台持续运行 · 点击任务查看详情与命中证据</p>
+    </section>
 
     <section id="emptyView" class="view" aria-label="空状态">
       <div class="stage-bar">
@@ -245,6 +253,9 @@
 
     <section id="runView" class="view" aria-label="巡检运行中" hidden>
       <div class="stage-bar">
+        <button type="button" class="view-back" id="runBack" aria-label="返回任务列表">
+          <svg class="i back-i" aria-hidden="true"><use href="#i-chevron"></use></svg>任务列表
+        </button>
         <span class="stage-kicker mono">ACTIVE SCAN</span>
         <span class="stage-state live mono" id="runStatus">RUNNING</span>
       </div>
@@ -311,6 +322,9 @@
 
     <section id="resultView" class="view" aria-label="巡检结果" hidden>
       <div class="stage-bar">
+        <button type="button" class="view-back" id="resultBack" aria-label="返回任务列表">
+          <svg class="i back-i" aria-hidden="true"><use href="#i-chevron"></use></svg>任务列表
+        </button>
         <span class="stage-kicker mono">SCAN REPORT</span>
         <span class="stage-state mono" id="resultStatus">SUCCESS</span>
       </div>

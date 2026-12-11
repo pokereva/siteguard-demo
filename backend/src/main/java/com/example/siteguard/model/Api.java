@@ -144,7 +144,8 @@ public final class Api {
     }
 
     public record TaskBriefVo(String taskId, String domain, TaskStatus status, RiskLevel riskLevel,
-                              int hitPages, int crawledPages, String startedAt) {
+                              String phase, int percent, int hitPages, int hitCount, int crawledPages,
+                              String startedAt) {
     }
 
     public record TaskListVo(List<TaskBriefVo> tasks) {

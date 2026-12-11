@@ -62,7 +62,7 @@ URL 归一化与同域判断、词库增删与匹配器组装。
 
 仓库自带：
 
-- `.github/workflows/ci.yml`：每次推送自动编译、跑 23 个单测、`node --check` 前端，
+- `.github/workflows/ci.yml`：每次推送自动编译、跑 24 个单测、`node --check` 前端，
   再启动示例站点 + 服务做一次真实巡检冒烟（断言命中数、robots 排除、报告响应头），产物上传为 artifact。
 - `Dockerfile`：两阶段构建，运行镜像只有 JRE + 编译产物，暴露 8080。
 - `render.yaml`：Render Blueprint，免费 docker web 实例，健康检查 `/api/system_status`，
@@ -98,8 +98,9 @@ URL 归一化与同域判断、词库增删与匹配器组装。
    `FALSE_POSITIVE` / `UNCERTAIN`，区分「赌博招揽」与「新闻报道赌博被查处」，降低误报。
 4. **抓取控制**：同域 BFS，深度 1–4、页数 1–300、并发 1–16，可配置请求超时与响应上限；
    解析 `robots.txt`（支持 `Allow`/`Disallow` 最长匹配）；过滤静态资源、跟踪参数、跨域链接。
-5. **任务化**：创建任务立即返回，后台线程池执行，前端 700ms 轮询进度（阶段、页数、当前 URL、日志），
-   支持取消、任务列表、JSON 报告导出。任务与自定义词都存内存，重启即清空。
+5. **任务中心**：创建任务立即返回，后台线程池执行。主界面就是任务列表，每条显示状态、阶段、
+   进度（页数/百分比/命中数），运行中每秒自动刷新，可一键取消、查看详情或下载 JSON 报告；
+   失败的任务同样留在列表里并可点开查看失败原因。任务与自定义词都存内存，重启即清空。
 
 ## 4. 目录结构
 
@@ -154,7 +155,7 @@ lib/                         gson / jsoup / junit 三个 jar
 | GET | `/api/word_categories` | 内置分类与词条 |
 | GET/POST/DELETE | `/api/custom_words` | 自定义词列表 / 新增 / 删除（`?word=`） |
 | POST | `/api/scan_tasks` | 创建巡检任务，立即返回 `taskId` |
-| GET | `/api/scan_tasks` | 最近任务列表 |
+| GET | `/api/scan_tasks` | 任务列表（运行中实时进度，最多 20 条） |
 | GET | `/api/scan_tasks/{id}` | 任务快照（进度、汇总、命中页面、日志） |
 | DELETE | `/api/scan_tasks/{id}` | 取消运行中的任务 |
 | GET | `/api/scan_tasks/{id}/report` | 下载 JSON 报告 |

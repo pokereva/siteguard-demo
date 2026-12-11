@@ -58,7 +58,9 @@ public final class UrlRules {
             throw new BizException(ErrorCode.INVALID_PARAM, "域名中不能包含空格");
         }
         if (!candidate.contains("://")) {
-            candidate = "https://" + candidate;
+            String host = candidate.split("[:/?#]", 2)[0];
+            boolean local = "localhost".equalsIgnoreCase(host) || host.matches("\\d{1,3}(\\.\\d{1,3}){3}");
+            candidate = (local ? "http://" : "https://") + candidate;
         }
         try {
             URI uri = new URI(candidate);
