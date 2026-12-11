@@ -1,0 +1,6 @@
+/* 示例站点样式 */
+body { margin: 0 auto; max-width: 760px; padding: 32px 20px; font-family: "Microsoft YaHei", system-ui, sans-serif; color: #222; line-height: 1.7; background: #faf9f6; }
+header h1 { font-size: 24px; }
+nav a { margin-right: 14px; color: #0b63c5; }
+footer { margin-top: 40px; color: #888; font-size: 13px; }
+img { max-width: 100%; }

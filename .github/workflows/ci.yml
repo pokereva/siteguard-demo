@@ -1,0 +1,91 @@
+name: ci
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  build-test-smoke:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up JDK 21
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+
+      - name: Set up Node.js 20
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
+      - name: Compile backend
+        run: |
+          mkdir -p build/classes
+          find backend/src/main/java -name '*.java' > build/sources.txt
+          javac -encoding UTF-8 --release 21 -cp "lib/gson.jar:lib/jsoup.jar" -d build/classes @build/sources.txt
+
+      - name: Run unit tests
+        run: |
+          mkdir -p build/test-classes
+          find backend/src/test/java -name '*.java' > build/test-sources.txt
+          javac -encoding UTF-8 --release 21 -cp "build/classes:lib/gson.jar:lib/jsoup.jar:lib/junit.jar" -d build/test-classes @build/test-sources.txt
+          java -jar lib/junit.jar execute \
+            --class-path "build/classes:build/test-classes:lib/gson.jar:lib/jsoup.jar" \
+            --scan-class-path build/test-classes \
+            --disable-banner
+
+      - name: Check front-end syntax
+        run: node --check web/app.js
+
+      - name: Boot smoke test
+        run: |
+          set -euo pipefail
+          node testsite/serve.mjs 8099 &
+          java -Dfile.encoding=UTF-8 -cp "build/classes:lib/gson.jar:lib/jsoup.jar" com.example.siteguard.App &
+          for i in $(seq 1 40); do
+            if curl -fsS http://127.0.0.1:8080/api/system_status >/dev/null 2>&1; then break; fi
+            sleep 1
+          done
+
+          curl -fsS http://127.0.0.1:8080/api/system_status | jq -e '.code == "00000" and .data.llmEnabled == false' >/dev/null
+          curl -fsS http://127.0.0.1:8080/ | grep -q 'app.js'
+          curl -fsS -o /dev/null -w '%{http_code}\n' http://127.0.0.1:8080/app.js | grep -qx 200
+
+          TASK_ID=$(curl -fsS -X POST http://127.0.0.1:8080/api/scan_tasks \
+            -H 'Content-Type: application/json' \
+            -d '{"domain":"http://127.0.0.1:8099","depth":2,"maxPages":20,"concurrency":4,"useLlmReview":true,"useVision":true,"respectRobots":true}' \
+            | jq -r '.data.taskId')
+          test -n "$TASK_ID" && test "$TASK_ID" != "null"
+          echo "task=$TASK_ID"
+
+          STATUS=RUNNING
+          for i in $(seq 1 60); do
+            curl -fsS "http://127.0.0.1:8080/api/scan_tasks/$TASK_ID" > build/task.json
+            STATUS=$(jq -r '.data.status' build/task.json)
+            if [ "$STATUS" != "RUNNING" ]; then break; fi
+            sleep 1
+          done
+          echo "status=$STATUS"
+          test "$STATUS" = "SUCCESS"
+          jq -e '.data.summary.hitCount >= 20' build/task.json >/dev/null
+          jq -e '[.data.pages[].url | select(contains("gambling.html"))] | length == 1' build/task.json >/dev/null
+          jq -e '[.data.pages[].url | select(contains("private.html"))] | length == 0' build/task.json >/dev/null
+          jq -e '[.data.pages[].images[] | select(.verdict == "SKIPPED")] | length >= 1' build/task.json >/dev/null
+
+          curl -fsS -D build/report.headers "http://127.0.0.1:8080/api/scan_tasks/$TASK_ID/report" -o build/report.json
+          grep -qi 'content-disposition: attachment' build/report.headers
+          jq -e '.summary.hitCount >= 20' build/report.json >/dev/null
+
+      - name: Upload smoke report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: smoke-report
+          path: build/report.json
+          if-no-files-found: warn

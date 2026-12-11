@@ -1,0 +1,16 @@
+# 构建产物
+build/
+out/
+*.class
+
+# 本地私密配置与日志
+config/local.properties
+logs/
+*.log
+
+# 编辑器 / 系统
+.idea/
+.vscode/
+*.iml
+Thumbs.db
+.DS_Store

@@ -1,0 +1,12 @@
+.git
+.gitignore
+.dockerignore
+build
+out
+config/local.properties
+samples
+docs
+testsite
+scripts
+.github
+*.md

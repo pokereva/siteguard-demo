@@ -1,0 +1,27 @@
+# Render Blueprint：一键创建 SiteGuard 演示服务（免费实例）
+# 用法：Render Dashboard → New → Blueprint → 选择本仓库 → Apply
+services:
+  - type: web
+    name: siteguard-demo
+    runtime: docker
+    dockerfilePath: ./Dockerfile
+    plan: free
+    region: singapore
+    healthCheckPath: /api/system_status
+    envVars:
+      - key: SERVER_HOST
+        value: 0.0.0.0
+      # 图片识别与语境复核的密钥：在 Render 页面里手动填写，不要提交到仓库
+      - key: DEEPSEEK_API_KEY
+        sync: false
+      - key: DEEPSEEK_MODEL
+        value: deepseek-chat
+      # 免费实例 512MB 内存，调小抓取与模型配额
+      - key: CRAWL_CONCURRENCY
+        value: 4
+      - key: CRAWL_MAX_PAGES
+        value: 20
+      - key: LLM_MAX_CALLS_PER_TASK
+        value: 20
+      - key: VISION_MAX_PER_TASK
+        value: 12

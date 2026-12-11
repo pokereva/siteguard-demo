@@ -1,0 +1,378 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="dark">
+<meta name="theme-color" content="#0a0c0f">
+<title>SITEGUARD / 站点违禁词巡检</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+
+<svg class="sprite" aria-hidden="true" focusable="false" xmlns="http://www.w3.org/2000/svg">
+  <symbol id="i-shield" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M12 3l7 2.8v5.4c0 4.5-2.9 7.6-7 9.8-4.1-2.2-7-5.3-7-9.8V5.8L12 3z"/>
+    <path d="M8.9 12.1l2.2 2.2 4.1-4.4"/>
+  </symbol>
+  <symbol id="i-play" viewBox="0 0 24 24">
+    <path d="M8.5 5.4v13.2L19 12 8.5 5.4z" fill="currentColor"/>
+  </symbol>
+  <symbol id="i-download" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M12 4v9.4"/>
+    <path d="M8.4 10.2L12 13.8l3.6-3.6"/>
+    <path d="M4.5 16.6v2.1c0 .7.6 1.3 1.3 1.3h12.4c.7 0 1.3-.6 1.3-1.3v-2.1"/>
+  </symbol>
+  <symbol id="i-stop" viewBox="0 0 24 24">
+    <rect x="6.5" y="6.5" width="11" height="11" rx="2" fill="currentColor"/>
+  </symbol>
+  <symbol id="i-refresh" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M20 12a8 8 0 1 1-2.4-5.7"/>
+    <path d="M20 4.5v4h-4"/>
+  </symbol>
+  <symbol id="i-x" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round">
+    <path d="M7 7l10 10M17 7L7 17"/>
+  </symbol>
+  <symbol id="i-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M6 9l6 6 6-6"/>
+  </symbol>
+  <symbol id="i-plus" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round">
+    <path d="M12 5v14M5 12h14"/>
+  </symbol>
+  <symbol id="i-check" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M5 12.4l4.4 4.4L19 6.6"/>
+  </symbol>
+  <symbol id="i-image" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
+    <rect x="3.5" y="5" width="17" height="14" rx="2"/>
+    <circle cx="8.5" cy="10" r="1.4"/>
+    <path d="M20 16l-4.8-4.8L7 19.5"/>
+  </symbol>
+  <symbol id="i-alert" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M12 4l9 16H3l9-16z"/>
+    <path d="M12 10v4.2M12 17.2v.1"/>
+  </symbol>
+  <symbol id="i-trash" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M4.5 7h15"/>
+    <path d="M9.5 7V4.6h5V7"/>
+    <path d="M6.5 7l.9 12.1c0 .6.5 1 1.1 1h7c.6 0 1.1-.4 1.1-1L17.5 7"/>
+    <path d="M10.4 10.8v5.6M13.6 10.8v5.6"/>
+  </symbol>
+  <symbol id="i-link" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M10.2 13.8a4 4 0 0 1 0-5.7l2-2a4 4 0 0 1 5.7 5.7l-2 2"/>
+    <path d="M13.8 10.2a4 4 0 0 1 0 5.7l-2 2a4 4 0 0 1-5.7-5.7l2-2"/>
+  </symbol>
+  <symbol id="i-server" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
+    <rect x="4" y="4.5" width="16" height="6" rx="1.6"/>
+    <rect x="4" y="13.5" width="16" height="6" rx="1.6"/>
+    <path d="M8 7.5h.1M8 16.5h.1"/>
+  </symbol>
+</svg>
+
+<div id="toasts" class="toasts" role="status" aria-live="polite"></div>
+
+<div id="offlineBar" class="offline-bar" role="status" hidden>
+  <svg class="i" aria-hidden="true"><use href="#i-server"></use></svg>
+  <span id="offlineText">无法连接后端服务 · 请确认 http://127.0.0.1:8080 已启动，表单仍可编辑</span>
+  <button type="button" class="btn btn-sm" id="retryBtn">
+    <span class="btn-spinner" aria-hidden="true"></span>
+    <svg class="i" aria-hidden="true"><use href="#i-refresh"></use></svg>
+    <span id="retryLabel">重试连接</span>
+  </button>
+</div>
+
+<div class="shell">
+  <aside class="sidebar" aria-label="巡检配置">
+    <div class="side-scroll">
+
+      <div class="brand">
+        <span class="brand-mark" aria-hidden="true"><svg class="i i-lg"><use href="#i-shield"></use></svg></span>
+        <div class="brand-text">
+          <div class="brand-row">
+            <span class="brand-name">SITEGUARD</span>
+            <span class="brand-ver mono" id="brandVer"></span>
+          </div>
+          <div class="brand-sub">站点违禁词巡检 · 取证控制台</div>
+        </div>
+      </div>
+
+      <div class="status-strip" id="statusStrip" aria-label="系统状态">
+        <div class="stat">
+          <span class="stat-k"><span class="dot off" id="dotLlm"></span>LLM</span>
+          <span class="stat-v mono" id="valLlm">—</span>
+        </div>
+        <div class="stat">
+          <span class="stat-k"><span class="dot off" id="dotVision"></span>识图</span>
+          <span class="stat-v mono" id="valVision">—</span>
+        </div>
+        <div class="stat">
+          <span class="stat-k"><span class="dot off" id="dotVersion"></span>版本</span>
+          <span class="stat-v mono" id="valVersion">—</span>
+        </div>
+      </div>
+      <div class="lib-meta mono" id="libMeta">正在连接后端…</div>
+
+      <form id="scanForm" class="scan-form" novalidate autocomplete="off">
+
+        <div class="sec">
+          <div class="sec-head"><span class="sec-idx mono">01</span><span>目标站点</span><span class="sec-note mono">TARGET</span></div>
+          <label class="sr-only" for="domain">目标域名</label>
+          <input class="input input-lg" id="domain" name="domain" type="text" inputmode="url"
+                 placeholder="example.com 或 https://example.com/a"
+                 spellcheck="false" autocapitalize="off" autocomplete="off">
+          <p class="hint">支持带或不带协议；提交前自动去除首尾空白。</p>
+        </div>
+
+        <div class="sec">
+          <div class="sec-head"><span class="sec-idx mono">02</span><span>抓取参数</span><span class="sec-note mono">LIMITS</span></div>
+          <div class="params">
+            <div class="param">
+              <label class="param-label" for="depth">抓取深度 <span class="param-range mono">1–4</span></label>
+              <input class="input mono" id="depth" name="depth" type="number" min="1" max="4" step="1" inputmode="numeric" placeholder="默认 2" autocomplete="off">
+            </div>
+            <div class="param">
+              <label class="param-label" for="maxPages">最大页数 <span class="param-range mono">1–300</span></label>
+              <input class="input mono" id="maxPages" name="maxPages" type="number" min="1" max="300" step="1" inputmode="numeric" placeholder="默认 50" autocomplete="off">
+            </div>
+            <div class="param">
+              <label class="param-label" for="concurrency">抓取并发 <span class="param-range mono">1–16</span></label>
+              <input class="input mono" id="concurrency" name="concurrency" type="number" min="1" max="16" step="1" inputmode="numeric" placeholder="默认 8" autocomplete="off">
+            </div>
+          </div>
+        </div>
+
+        <div class="sec">
+          <div class="sec-head"><span class="sec-idx mono">03</span><span>检测能力</span><span class="sec-note mono">MODULES</span></div>
+          <label class="switch-row">
+            <span class="switch-label">LLM 语义复核</span>
+            <span class="switch"><input type="checkbox" id="swLlm" checked><span class="track"><span class="knob"></span></span></span>
+          </label>
+          <label class="switch-row">
+            <span class="switch-label">图片违规识别</span>
+            <span class="switch"><input type="checkbox" id="swVision" checked><span class="track"><span class="knob"></span></span></span>
+          </label>
+          <label class="switch-row">
+            <span class="switch-label">遵守 robots.txt</span>
+            <span class="switch"><input type="checkbox" id="swRobots" checked><span class="track"><span class="knob"></span></span></span>
+          </label>
+        </div>
+
+        <div class="sec">
+          <div class="sec-head">
+            <span class="sec-idx mono">04</span><span>内置词库</span>
+            <span class="sec-note mono" id="catSummary">—</span>
+          </div>
+          <div class="cat-tools">
+            <button type="button" class="mini-btn" id="catSelectAll">全选</button>
+            <button type="button" class="mini-btn" id="catSelectNone">清空</button>
+            <span class="cat-tools-note">勾选分类 = 全选该分类</span>
+          </div>
+          <div id="categoryList" class="cat-list" aria-busy="true">
+            <div class="skeleton">加载内置词库…</div>
+          </div>
+        </div>
+
+        <div class="sec">
+          <div class="sec-head"><span class="sec-idx mono">05</span><span>额外词库</span><span class="sec-note mono">CUSTOM</span></div>
+          <div class="word-add">
+            <label class="sr-only" for="customWordInput">额外违禁词</label>
+            <input class="input" id="customWordInput" type="text" maxlength="32"
+                   placeholder="输入词后按 Enter 添加" spellcheck="false" autocapitalize="off" enterkeyhint="done">
+            <button type="button" class="icon-btn" id="customWordAdd" aria-label="添加额外违禁词">
+              <span class="btn-spinner" aria-hidden="true"></span>
+              <svg class="i" aria-hidden="true"><use href="#i-plus"></use></svg>
+            </button>
+          </div>
+          <div id="customChips" class="chips"><span class="chips-empty">暂无额外词</span></div>
+        </div>
+
+      </form>
+
+      <div class="sec recent-sec">
+        <div class="sec-head">
+          <span class="sec-idx mono">06</span><span>最近任务</span>
+          <button type="button" class="icon-btn tiny" id="recentRefresh" aria-label="刷新最近任务">
+            <svg class="i" aria-hidden="true"><use href="#i-refresh"></use></svg>
+          </button>
+        </div>
+        <div id="recentList" class="recent-list" aria-busy="true">
+          <div class="skeleton">加载最近任务…</div>
+        </div>
+      </div>
+
+    </div>
+
+    <div class="dock">
+      <button class="btn btn-primary" type="submit" id="submitBtn" form="scanForm">
+        <span class="btn-spinner" aria-hidden="true"></span>
+        <svg class="i" aria-hidden="true"><use href="#i-play"></use></svg>
+        <span id="submitLabel">开始巡检</span>
+      </button>
+      <p class="dock-hint mono" id="dockHint">READY · TIMEOUT 8s · POLL 700ms</p>
+    </div>
+  </aside>
+
+  <main class="stage">
+
+    <section id="emptyView" class="view" aria-label="空状态">
+      <div class="stage-bar">
+        <span class="stage-kicker mono">EVIDENCE CONSOLE</span>
+        <span class="stage-state is-idle mono" id="emptyStateTag">IDLE</span>
+      </div>
+      <div class="empty-card">
+        <div class="radar" aria-hidden="true">
+          <span class="radar-ring r1"></span>
+          <span class="radar-ring r2"></span>
+          <span class="radar-ring r3"></span>
+          <span class="radar-sweep"></span>
+          <span class="radar-core"><svg class="i"><use href="#i-shield"></use></svg></span>
+        </div>
+        <h1 class="empty-title">等待巡检目标</h1>
+        <p class="empty-text">在左侧输入站点域名，选择词库与抓取参数后启动巡检。系统会逐层抓取页面、匹配内置与自定义违禁词，并对图片与语义做二次复核，最终按风险等级汇总取证结果。</p>
+        <div class="empty-actions">
+          <button type="button" class="btn btn-ghost" id="sampleFill">
+            <svg class="i" aria-hidden="true"><use href="#i-link"></use></svg>
+            示例：https://example.com
+          </button>
+        </div>
+        <div class="empty-caps">
+          <span class="cap"><span class="dot on"></span>词库匹配</span>
+          <span class="cap"><span class="dot on"></span>图片识别</span>
+          <span class="cap"><span class="dot on"></span>LLM 复核</span>
+        </div>
+      </div>
+      <p class="idle-note mono">NO TARGET · AWAITING INPUT</p>
+    </section>
+
+    <section id="runView" class="view" aria-label="巡检运行中" hidden>
+      <div class="stage-bar">
+        <span class="stage-kicker mono">ACTIVE SCAN</span>
+        <span class="stage-state live mono" id="runStatus">RUNNING</span>
+      </div>
+
+      <div class="card task-card">
+        <div class="task-head">
+          <div class="task-id">
+            <h2 class="task-domain" id="runDomain">—</h2>
+            <p class="task-meta mono" id="runMeta">—</p>
+          </div>
+          <div class="task-actions">
+            <button type="button" class="btn btn-sm" id="runExportBtn">
+              <svg class="i" aria-hidden="true"><use href="#i-download"></use></svg>导出 JSON
+            </button>
+            <button type="button" class="btn btn-sm btn-danger" id="cancelBtn">
+              <span class="btn-spinner" aria-hidden="true"></span>
+              <svg class="i" aria-hidden="true"><use href="#i-stop"></use></svg>
+              <span id="cancelLabel">取消任务</span>
+            </button>
+          </div>
+        </div>
+
+        <div class="progress-block">
+          <div class="progress-top">
+            <span class="phase-badge"><span class="phase-dot"></span><span id="phaseText">解析</span></span>
+            <span class="percent mono"><span id="percentText">0</span><span class="pct">%</span></span>
+          </div>
+          <div class="progress" id="progressBar" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" aria-label="巡检进度">
+            <div class="progress-fill" id="progressFill"></div>
+          </div>
+          <div class="phase-rail" id="phaseRail">
+            <div class="rail-step" data-phase="RESOLVING"><span class="rail-dot"></span><span class="rail-k">解析</span></div>
+            <div class="rail-step" data-phase="CRAWLING"><span class="rail-dot"></span><span class="rail-k">抓取</span></div>
+            <div class="rail-step" data-phase="IMAGE_CHECKING"><span class="rail-dot"></span><span class="rail-k">图片</span></div>
+            <div class="rail-step" data-phase="LLM_REVIEWING"><span class="rail-dot"></span><span class="rail-k">复核</span></div>
+            <div class="rail-step" data-phase="DONE"><span class="rail-dot"></span><span class="rail-k">完成</span></div>
+          </div>
+        </div>
+
+        <div class="counters">
+          <div class="counter"><span class="counter-k">已抓取</span><span class="counter-v mono" id="cntCrawled">0</span></div>
+          <div class="counter"><span class="counter-k">命中页面</span><span class="counter-v mono" id="cntHit">0</span></div>
+          <div class="counter"><span class="counter-k">已查图片</span><span class="counter-v mono" id="cntImages">0</span></div>
+          <div class="counter"><span class="counter-k">LLM 调用</span><span class="counter-v mono" id="cntLlm">0</span></div>
+        </div>
+        <div class="queue-line mono" id="queueMeta">队列 0 · 失败 0</div>
+
+        <div class="url-line">
+          <span class="url-k mono">CURRENT</span>
+          <div class="url-window"><span class="url-scroll mono" id="currentUrl">—</span></div>
+        </div>
+      </div>
+
+      <div class="card logs-card">
+        <div class="card-head">
+          <span class="card-title">运行日志</span>
+          <span class="card-note mono">TAIL · 6</span>
+        </div>
+        <div class="log-list mono" id="logList" role="log" aria-live="polite">
+          <div class="log-empty">等待日志输出…</div>
+        </div>
+      </div>
+    </section>
+
+    <section id="resultView" class="view" aria-label="巡检结果" hidden>
+      <div class="stage-bar">
+        <span class="stage-kicker mono">SCAN REPORT</span>
+        <span class="stage-state mono" id="resultStatus">SUCCESS</span>
+      </div>
+
+      <div class="card task-card">
+        <div class="task-head">
+          <div class="task-id">
+            <h2 class="task-domain" id="resultDomain">—</h2>
+            <p class="task-meta mono" id="resultMeta">—</p>
+          </div>
+          <div class="task-actions">
+            <button type="button" class="btn btn-sm" id="exportBtn">
+              <svg class="i" aria-hidden="true"><use href="#i-download"></use></svg>导出 JSON
+            </button>
+            <button type="button" class="btn btn-sm btn-ghost" id="clearBtn">
+              <svg class="i" aria-hidden="true"><use href="#i-trash"></use></svg>清空结果
+            </button>
+          </div>
+        </div>
+
+        <div class="risk-banner risk-none" id="riskBanner">
+          <div class="risk-main">
+            <span class="risk-code mono" id="riskCode">NONE</span>
+            <div class="risk-copy">
+              <h3 id="riskTitle">未发现违禁内容</h3>
+              <p id="riskSub">—</p>
+            </div>
+          </div>
+          <span class="risk-stamp mono" id="riskStamp">0 HIT / 0 PAGE</span>
+        </div>
+      </div>
+
+      <div class="stat-grid">
+        <div class="stat-card"><span class="stat-card-k">命中页面</span><span class="stat-card-v mono" id="stHitPages">0</span><span class="stat-card-u">HIT PAGES</span></div>
+        <div class="stat-card"><span class="stat-card-k">命中次数</span><span class="stat-card-v mono" id="stHitCount">0</span><span class="stat-card-u">TOTAL HITS</span></div>
+        <div class="stat-card"><span class="stat-card-k">扫描页面</span><span class="stat-card-v mono" id="stPages">0</span><span class="stat-card-u">SCANNED</span></div>
+        <div class="stat-card"><span class="stat-card-k">已查图片</span><span class="stat-card-v mono" id="stImages">0</span><span class="stat-card-u">IMAGES</span></div>
+        <div class="stat-card"><span class="stat-card-k">违禁图片</span><span class="stat-card-v mono" id="stImagesBad">0</span><span class="stat-card-u">PROHIBITED</span></div>
+        <div class="stat-card"><span class="stat-card-k">任务耗时</span><span class="stat-card-v mono" id="stDuration">—</span><span class="stat-card-u">DURATION</span></div>
+      </div>
+
+      <div class="card">
+        <div class="card-head">
+          <span class="card-title">分类命中</span>
+          <span class="card-note mono">BY CATEGORY</span>
+        </div>
+        <div class="cat-bars" id="categoryBars"></div>
+      </div>
+
+      <div class="card">
+        <div class="card-head">
+          <span class="card-title">命中页面</span>
+          <span class="card-note mono" id="pageCount">0 PAGES</span>
+        </div>
+        <div class="pages-list" id="pagesList"></div>
+      </div>
+    </section>
+
+  </main>
+</div>
+
+<noscript><p class="noscript">本控制台需要启用 JavaScript。</p></noscript>
+<script src="app.js" defer></script>
+</body>
+</html>
