@@ -1,7 +1,7 @@
 # SiteGuard · 站点违禁词巡检 Demo
 [![ci](https://github.com/pokereva/siteguard-demo/actions/workflows/ci.yml/badge.svg)](https://github.com/pokereva/siteguard-demo/actions/workflows/ci.yml)
 
-[在线 Demo](https://siteguard-demo.onrender.com)（部署后可用）· [快速开始](#1-快速开始) · [接口契约](docs/api-contract.md)
+[在线 Demo](https://siteguard-demo-cdtw.onrender.com) · [示例违禁站](https://pokereva.github.io/siteguard-demo/)（用于演示巡检效果）· [快速开始](#1-快速开始) · [接口契约](docs/api-contract.md)
 [![Deploy to Render](https://render.com/images/deploy-to-render-button.svg)](https://render.com/deploy?repo=https://github.com/pokereva/siteguard-demo)
 
 给定一个域名和一份违禁词表，在短时间内抓取站点、识别页面里的违禁内容，输出可复核的风险报告。
