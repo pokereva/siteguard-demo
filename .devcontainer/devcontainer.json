@@ -1,0 +1,16 @@
+{
+  "name": "SiteGuard demo",
+  "image": "mcr.microsoft.com/devcontainers/java:21-bookworm",
+  "postCreateCommand": "bash scripts/build.sh",
+  "postStartCommand": "nohup bash scripts/run.sh > /tmp/siteguard.log 2>&1 &",
+  "forwardPorts": [8080, 8099],
+  "portsAttributes": {
+    "8080": { "label": "SiteGuard UI", "onAutoForward": "openPreview" },
+    "8099": { "label": "Demo fixture site", "onAutoForward": "silent" }
+  },
+  "customizations": {
+    "vscode": {
+      "extensions": ["vscjava.vscode-java-pack"]
+    }
+  }
+}
